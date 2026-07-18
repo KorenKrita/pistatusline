@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pistatusline — Implementation Notes</title>
+<style>
+  body { font: 15px/1.6 -apple-system, system-ui, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.6rem; border-bottom: 2px solid #ddd; padding-bottom: .3rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+  code { background: #f4f4f4; padding: .1em .35em; border-radius: 3px; font-size: .9em; }
+  pre { background: #f4f4f4; padding: .75rem; border-radius: 5px; overflow-x: auto; }
+  .prov { display: inline-block; font-size: .72rem; font-weight: 600; padding: .1em .5em; border-radius: 3px; vertical-align: middle; }
+  .user-decided { background: #d4edda; color: #155724; }
+  .agent-resolved { background: #cce5ff; color: #004085; }
+  .open { background: #fff3cd; color: #856404; }
+  .decision { border-left: 3px solid #ccc; padding-left: 1rem; margin: 1.2rem 0; }
+  .meta { color: #666; font-size: .85rem; }
+  ul { margin: .4rem 0; }
+</style>
+</head>
+<body>
+
+<h1>pistatusline — Implementation Notes</h1>
+<p class="meta">Durable record of implementation-relevant decisions for a port of
+<a href="https://github.com/sirmalloc/ccstatusline">ccstatusline</a> (MIT &copy; 2025 Matthew Breedlove)
+to the pi coding agent. Provenance labels: <span class="prov user-decided">user-decided</span>
+<span class="prov agent-resolved">agent-resolved</span> <span class="prov open">open</span>.</p>
+<p class="meta">Started 2026-07-18. This file grows as the port proceeds.</p>
+
+<h2>Scope</h2>
+
+<div class="decision">
+<p><span class="prov user-decided">user-decided</span> <strong>Port scope = "Option A": full visual replica + pi-native data subset.</strong></p>
+<p>Reproduce ccstatusline's visual output exactly (widgets, colors, gradients, powerline
+separators, layout). Source data from pi's native session/model APIs instead of Claude Code.
+Widgets that depend on Anthropic/Claude-specific data with no pi equivalent are cut, not faked.</p>
+<p><strong>Cut widgets</strong> (no pi data source): Weekly/Session/ExtraUsage usage widgets,
+Block/WeeklyResetTimer, ClaudeAccountEmail, Voice/RemoteControlStatus, OutputStyle. Also cut the
+Claude-only backend paths: usage-fetch / usage-windows / usage-prefetch, rate_limits,
+claude-settings, hooks, update-checker.</p>
+</div>
+
+<h2>Project structure &amp; loading</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Repo lives at
+<code>~/Code/pistatusline</code>; symlinked into <code>~/.pi/agent/extensions/pistatusline</code>.</strong></p>
+<p>Keeps the git repo in the user's code home and out of the <code>~/.pi</code> config tree
+(which is synced separately). pi discovers the symlinked directory at startup.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Entry point declared via
+<code>pi.extensions: ["./src/index.ts"]</code> in <code>package.json</code>; all source under <code>src/</code>.</strong></p>
+<p>Mirrors upstream's <code>src/</code> layout so the port stays mechanical. <strong>Verified</strong>: pi
+resolves the <code>src/</code> entry through the symlink and imports + invokes the default export
+(confirmed with a temporary marker-file probe from inside the entry function). The alternative —
+a root <code>index.ts</code> (as the <code>fixed-input</code> extension uses) — also works but was not needed.</p>
+</div>
+
+<h2>Dependencies</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Runtime deps vs. host-provided
+deps are split.</strong></p>
+<ul>
+  <li><code>dependencies</code>: <code>chalk ^5.6.2</code>, <code>string-width ^7.2.0</code> — genuine
+  runtime deps of the ported renderer. All other ccstatusline utilities use only Node built-ins.</li>
+  <li><code>devDependencies</code>: <code>@earendil-works/pi-coding-agent</code> and
+  <code>@earendil-works/pi-tui</code> (pinned to <code>0.80.10</code>, the installed pi version) plus
+  <code>typescript</code> / <code>@types/bun</code>. The pi packages are <em>provided by the host at
+  runtime</em> — they are declared only so <code>tsc</code> can typecheck. Precedent: the local
+  <code>fixed-input</code> extension does exactly this.</li>
+</ul>
+<p><strong>Consequence:</strong> import <em>types</em> from pi packages freely; if a pi-tui <em>runtime</em>
+helper is imported (e.g. <code>truncateToWidth</code>, <code>visibleWidth</code>), it runs from the
+local copy — acceptable because these are pure functions.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Blocked postinstalls left blocked.</strong></p>
+<p><code>bun install</code> blocked lifecycle scripts for <code>@google/genai</code> and
+<code>protobufjs</code>. These are transitive deps of the pi <em>devDependencies</em>, are not needed
+for typecheck or for the extension's runtime (pi provides its own), and running arbitrary install
+scripts is unnecessary. Left blocked as the secure default.</p>
+</div>
+
+<h2>Licensing</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Treated as an MIT derivative work
+with dual copyright.</strong></p>
+<p>The rendering engine, ANSI/color/gradient/powerline utilities, widget render logic, and type
+definitions are derived from ccstatusline and retain its MIT license and copyright
+(&copy; 2025 Matthew Breedlove). <code>LICENSE</code> carries both copyrights; <code>NOTICE</code>
+states the derivation and links the upstream repo. Port and pi integration &copy; 2026 KorenKrita.</p>
+</div>
+
+<h2>Open questions</h2>
+
+<div class="decision">
+<p><span class="prov open">open</span> <strong>VimMode widget.</strong> Unclear whether pi exposes a
+vim-mode / editor-mode signal equivalent to ccstatusline's VimMode widget. To decide during widget
+porting (todo #5): map to a pi source if one exists, otherwise cut.</p>
+</div>
+
+</body>
+</html>
