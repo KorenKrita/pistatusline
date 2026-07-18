@@ -364,6 +364,21 @@ two widgets now read distinct pi values (<code>session_id</code> vs. session nam
 <p>Upstream opens the repository with <code>openExternalUrl</code> (a util not ported). The menu entry is kept as an MIT-attribution nod to ccstatusline but, rather than shelling out to a platform-specific opener, it flashes <code>github.com/sirmalloc/ccstatusline</code> beside the title. A real opener can be wired later if wanted.</p>
 </div>
 
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>#7b ports the line selector and items editor as pi-native <code>ConfigView</code>s driving the working <code>settings.lines</code>.</strong></p>
+<p><code>LineSelectorView</code> serves both the <code>lines</code> screen (<code>allowEditing</code>: append/delete/move lines) and the <code>colorLines</code> screen (read-only, blocked with a warning when a non-<code>custom</code> Powerline theme manages colours) from one class, mirroring upstream's single <code>LineSelector</code> component with <code>allowEditing</code>/<code>blockIfPowerlineActive</code> props. <code>ItemsEditorView</code> + <code>WidgetPicker</code> port <code>ItemsEditor</code> and its <code>items-editor/input-handlers</code>: reorder/add/insert/clone/delete/clear, separator-char cycling, raw-value / merge / exclude-align toggles, and the two-level (category&rarr;widget) fuzzy picker. Both edit the live working settings through <code>host.setSettings</code>, so the preview above updates as lines/widgets change. Two deviations from upstream are cosmetic: the shared inline Yes/No dialog is a small <code>Confirm</code> wrapping the ported <code>List</code> (upstream's <code>ConfirmDialog</code>), and because that <code>List</code> is constrained to string values, line indices are carried as <code>String(index)</code>. The picker separates control keys (matched via <code>matchesKey</code>) from typed search text (any data whose code points are all &ge; 0x20 and &ne; 0x7f), since pi delivers raw key data rather than Ink's typed-character string. Covered by <code>LineSelectorView.test.ts</code> (14) and <code>ItemsEditorView.test.ts</code> (18), plus a manual end-to-end navigation smoke.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Per-widget custom keybinds resolve inline; the modal editor path stays cut.</strong></p>
+<p>The items editor ports the custom-keybind branch of <code>handleNormalInputMode</code>: a widget's <code>getCustomKeybinds</code> + <code>handleEditorAction</code> that returns an updated item is applied inline (e.g. Git Branch <code>(l)</code> link toggle, <code>(h)</code> hide-no-git). Keybinds whose action returns <code>null</code> because it would open upstream's <code>renderEditor</code> modal (max-width, symbol override, and the Custom Text / Custom Command / Link text entry) no-op, consistent with the port-wide <code>renderEditor</code>-null exclusion. Consequence: those widgets can be added, reordered, and coloured, but their editor-only fields are not settable from the config UI &mdash; revisit if a pi-native text-input editor is added later.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>New widget ids use <code>node:crypto</code> <code>randomUUID</code>.</strong></p>
+<p>Upstream minted ids via <code>utils/guid</code> (not ported). Add/insert/clone use the standard-library <code>randomUUID()</code> rather than porting a bespoke GUID helper (Surgical: prefer the platform feature).</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
