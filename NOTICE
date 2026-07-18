@@ -1,0 +1,18 @@
+pistatusline
+
+A customizable status line for the pi coding agent.
+This project is a derivative work — a port of ccstatusline to pi.
+
+Original work: ccstatusline
+  Copyright (c) 2025 Matthew Breedlove (https://github.com/sirmalloc)
+  Licensed under the MIT License.
+  Original repository: https://github.com/sirmalloc/ccstatusline
+
+The rendering engine, ANSI/color/gradient/powerline utilities, widget render
+logic, and type definitions are derived from ccstatusline and retain their
+original MIT license and copyright.
+
+Port and pi integration:
+  Copyright (c) 2026 KorenKrita
+
+This project is licensed under the MIT License. See the LICENSE file for details.

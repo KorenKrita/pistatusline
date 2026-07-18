@@ -1,0 +1,36 @@
+{
+  "name": "pistatusline",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A customizable status line for the pi coding agent — a port of ccstatusline.",
+  "license": "MIT",
+  "author": "KorenKrita",
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "status-line",
+    "statusline",
+    "terminal",
+    "footer"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "chalk": "^5.6.2",
+    "string-width": "^7.2.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "0.80.10",
+    "@earendil-works/pi-tui": "0.80.10",
+    "@types/bun": "latest",
+    "typescript": "5.9.3"
+  }
+}
