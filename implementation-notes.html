@@ -86,6 +86,34 @@ for typecheck or for the extension's runtime (pi provides its own), and running 
 scripts is unnecessary. Left blocked as the secure default.</p>
 </div>
 
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Added <code>zod</code> (runtime dep)
+and <code>@types/react</code> (type-only devDep) during the core port.</strong></p>
+<ul>
+  <li><code>dependencies</code>: <code>zod ^4.0.17</code> (matches upstream) — the ported type schemas
+  (<code>Settings</code>, <code>ColorLevel</code>, <code>FlexMode</code>, <code>PowerlineConfig</code>,
+  <code>StatusJSON</code>, <code>Widget</code>) build and validate zod schemas at runtime, not just at
+  the type level.</li>
+  <li><code>devDependencies</code>: <code>@types/react ^19.1.10</code> — <em>type-only</em>. The
+  <code>Widget</code> interface types <code>renderEditor?(): React.ReactElement | null</code>. Since the
+  port strips all JSX rendering, <em>no file imports react at runtime</em>, so the React namespace is
+  not registered by any importer. It is instead pulled in for type-checking via the tsconfig
+  <code>types</code> array (<code>"types": ["bun", "react"]</code>), leaving <code>Widget.ts</code>
+  byte-identical to upstream. No react runtime dependency is added.</li>
+</ul>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Type <code>ClaudeSettings</code> not
+ported.</strong></p>
+<p><code>types/ClaudeSettings.ts</code> is a Claude settings-file shape (<code>permissions</code>,
+<code>statusLine</code>, <code>effortLevel</code>). It is referenced only by cut backends
+(<code>claude-settings</code>, <code>hooks</code>) and the <code>ThinkingEffort</code> widget, which the
+port rewrites to read pi's thinking level (<code>pi.getThinkingLevel()</code>) instead of a Claude
+settings file; it also imported a string-union type from the cut <code>jsonl-metadata</code> util.
+Dropped from the port and its re-export removed from <code>types/index.ts</code>.</p>
+</div>
+
 <h2>Licensing</h2>
 
 <div class="decision">
