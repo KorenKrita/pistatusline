@@ -270,6 +270,17 @@ widgets run <code>git</code> directly via <code>utils/git.ts</code>). Line/theme
 (#6), not the adapter.</p>
 </div>
 
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Session Name widget made pi-native.</strong></p>
+<p>Upstream <code>SessionNameWidget</code> read <code>data.transcript_path</code> and scanned the Claude
+transcript for the most recent <code>custom-title</code> line. pi's session format never contains that,
+and scanning the whole JSONL on every footer render is wasteful. The adapter therefore does
+<em>not</em> set <code>transcript_path</code>; instead it fills a new <code>RenderContext.sessionName</code> from
+<code>ctx.sessionManager.getSessionName()</code> (pi's <code>session_info</code> name), and the widget reads
+that field directly. This also settles the earlier ClaudeSessionId/Session-Name overlap note: the
+two widgets now read distinct pi values (<code>session_id</code> vs. session name).</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">

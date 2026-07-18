@@ -114,6 +114,7 @@ export function buildRenderContext(
             : null,
         usageData: null,
         sessionDuration: durationMs !== null ? formatSessionDuration(durationMs) : null,
+        sessionName: ctx.sessionManager.getSessionName() ?? null,
         blockMetrics: null,
         skillsMetrics: null,
         compactionData: buildCompactionData(entries),
