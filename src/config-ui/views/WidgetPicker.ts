@@ -7,6 +7,7 @@ import {
     getMatchSegments,
     type WidgetCatalogEntry
 } from '../../utils/widgets';
+import { isPrintable } from '../input-guards';
 
 /** Whether the picker is replacing the current widget's type, or adding/inserting a new one. */
 export type WidgetPickerAction = 'change' | 'add' | 'insert';
@@ -26,20 +27,6 @@ const ACTION_LABELS: Record<WidgetPickerAction, string> = {
     insert: 'Insert Widget',
     change: 'Change Widget Type'
 };
-
-/** True for a single typed character; false for control keys / escape sequences. */
-function isPrintable(data: string): boolean {
-    if (data.length === 0) {
-        return false;
-    }
-    for (const ch of data) {
-        const code = ch.codePointAt(0);
-        if (code === undefined || code < 0x20 || code === 0x7f) {
-            return false;
-        }
-    }
-    return true;
-}
 
 /**
  * Two-level widget picker (category → widget) with fuzzy search, ported from

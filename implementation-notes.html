@@ -379,6 +379,16 @@ two widgets now read distinct pi values (<code>session_id</code> vs. session nam
 <p>Upstream minted ids via <code>utils/guid</code> (not ported). Add/insert/clone use the standard-library <code>randomUUID()</code> rather than porting a bespoke GUID helper (Surgical: prefer the platform feature).</p>
 </div>
 
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>#7c ports the colour menu as <code>ColorMenuView</code>, rendering each widget row in its live colour rather than through the shared <code>List</code>.</strong></p>
+<p><code>ColorMenuView</code> ports upstream's <code>ColorMenu</code>: &#8593;&#8595; select, &#8592;&#8594; cycle the foreground/background colour, <code>(f)</code> toggle background-edit mode, <code>(b)</code>old, <code>(d)</code>im cycle (off&rarr;whole&rarr;<code>parens</code>&rarr;off), <code>(r)</code>eset one widget, <code>(c)</code>lear the whole line (via <code>Confirm</code>), and <code>(s)</code>how separators (only when Powerline is off and there is no <code>defaultSeparator</code>). Unlike the other screens it does <em>not</em> reuse <code>List</code>: <code>List</code> recolours the selected row with the pi theme's <code>accent</code>, which would clobber the per-widget swatch that is the whole point of this screen, so the rows are rendered manually with <code>applyColors</code> and a <code>&#9654;</code> marker (mirroring upstream's <code>SelectInput</code> + <code>applyColors</code> item component). The pure state helpers are ported verbatim to <code>config-ui/color-menu/mutations.ts</code> (<code>setWidgetColor</code> / <code>toggleWidgetBold</code> / <code>cycleWidgetDim</code> / <code>resetWidgetStyling</code> / <code>clearAllWidgetStyling</code> / <code>cycleWidgetColor</code>) with their upstream unit test (7). The <code>isPrintable</code> guard is lifted out of <code>WidgetPicker</code> into a shared <code>config-ui/input-guards.ts</code> so the picker and the colour-entry accumulators classify keys identically. Covered by <code>ColorMenuView.test.ts</code> (19).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Colour hex / ANSI-256 / gradient direct entry <em>is</em> ported as pi-native inline entry, resolving #7b's deferred text-input question for colours.</strong></p>
+<p>#7b cut the per-widget <code>renderEditor</code> modal path and flagged pi-native text input to revisit. The colour menu's <code>(h)</code>ex (truecolor), <code>(a)</code>nsi256 (256-colour) and <code>(g)</code>radient (foreground only, &ge;256-colour: presets plus a two-stop custom hex entry) modes are ported in full, because they are a single shared inline accumulator rather than bespoke per-widget editors, they unlock the full colour space that palette cycling cannot reach, and the goal is a faithful config-UI replica. Character capture reuses the shared <code>isPrintable</code> guard. This does not reopen the <code>renderEditor</code> cut, which still stands for widget-specific text fields (max-width, symbol, custom text/command/link).</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
