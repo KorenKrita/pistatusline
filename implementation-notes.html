@@ -200,6 +200,76 @@ after widgets + shared + utils + dispatch + <code>renderer.ts</code> (53.8&nbsp;
 place. This is the phase acceptance signal.</p>
 </div>
 
+<h2>Adapter: pi ctx &rarr; RenderContext (#4)</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Split into a pure metrics module and a thin pi-glue module.</strong></p>
+<p><code>adapter/session-metrics.ts</code> holds pi-free pure functions over <code>SessionEntry[]</code>
+(usage aggregation, token metrics, speed metrics, compaction counts, session duration) and is
+unit-tested in isolation (<code>session-metrics.test.ts</code>, bun test). <code>adapter/render-context.ts</code>
+exposes <code>buildRenderContext(pi, ctx, options)</code> &mdash; the thin mapping from pi's session
+context to the Claude-shaped <code>RenderContext</code> the ported widgets read.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Field mapping (<code>context.data</code> + metrics).</strong></p>
+<ul>
+  <li><code>data.model</code> &larr; <code>{ id: ctx.model.id, display_name: ctx.model.name }</code>. pi's
+  <code>Model</code> has <code>id</code>/<code>name</code> (no <code>display_name</code>); the Model widget uses
+  <code>display_name ?? id</code>.</li>
+  <li><code>data.context_window</code> &larr; <code>ctx.getContextUsage()</code>:
+  <code>context_window_size</code>=contextWindow (fallback <code>model.contextWindow</code>),
+  <code>current_usage</code>=tokens (number form), <code>used_percentage</code>=percent. This drives every
+  Context* widget consistently with pi's own footer.</li>
+  <li><code>data.effort.level</code> &larr; <code>pi.getThinkingLevel()</code>; <code>data.version</code> &larr; pi's
+  exported <code>VERSION</code>; <code>data.session_id</code> &larr; <code>getSessionId()</code>.</li>
+  <li><code>data.cwd</code> + <code>data.workspace</code> &larr; <code>getCwd()</code>. This is load-bearing: all Git
+  widgets resolve their working directory through <code>resolveGitCwd(context)</code>, which reads
+  <code>data.cwd</code> / <code>workspace.*</code> and then runs <code>git</code> itself.</li>
+  <li><code>tokenMetrics</code> &larr; cumulative assistant usage; <code>contextLength</code> &larr;
+  <code>getContextUsage().tokens</code> (current window occupancy, distinct from the cumulative totals).
+  Null until the first assistant response or a known context size exists.</li>
+</ul>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Usage aggregation mirrors pi's footer helper.</strong></p>
+<p>Session usage sums the <code>usage</code> block (<code>input</code>/<code>output</code>/<code>cacheRead</code>/
+<code>cacheWrite</code>/<code>cost.total</code>) over entries where <code>type === "message"</code> and
+<code>message.role === "assistant"</code>. <code>data.cost.total_cost_usd</code> is only set once at least one
+assistant response has billed, so the Session Cost widget stays hidden before the first turn rather
+than showing <code>$0.00</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Speed metrics recomputed from pi entries.</strong></p>
+<p>Upstream's transcript-scan speed builder was not ported (only the pure <code>calculate*Speed</code>
+helpers were). The adapter builds <code>SpeedMetrics</code> from assistant responses: per-response duration
+&asymp; the gap to the immediately preceding entry (non-negative), <code>totalTokens = input + output</code>
+(per the interface contract). <code>speedMetrics</code> is session-wide; <code>windowedSpeedMetrics[String(sec)]</code>
+is computed only for the window sizes that configured speed widgets request (passed in via
+<code>options.speedWindowsSeconds</code> by the footer driver, #6).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Compaction: count is exact, trigger split is a heuristic.</strong></p>
+<p><code>compactionData.count</code> = number of <code>type:"compaction"</code> entries. pi records no
+auto/manual trigger, so the split is a heuristic: <code>fromHook</code> &rarr; <code>manual</code>
+(extension/hook-driven), else <code>auto</code> (pi-driven). <code>tokensReclaimed</code> = 0 because pi stores
+tokens-<em>before</em> but not tokens-<em>after</em> per compaction. The trigger split and reclaimed
+value are only shown behind opt-in widget toggles.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Claude-only context fields left null / omitted.</strong></p>
+<p><code>usageData</code> (weekly / rate-limit usage) and <code>blockMetrics</code> (block-timer) are left
+<code>null</code> &mdash; their widgets were cut (scope A) and <code>blockMetrics</code> has zero readers among the
+keepers. The <code>gitData</code> threshold field is omitted entirely: no keeper widget reads it (Git
+widgets run <code>git</code> directly via <code>utils/git.ts</code>). Line/theme cycling indices
+(<code>lineIndex</code>, <code>globalSeparatorIndex</code>, &hellip;) are owned by the multi-line render driver
+(#6), not the adapter.</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
@@ -207,6 +277,14 @@ place. This is the phase acceptance signal.</p>
 <strong>kept</strong> in the port (todo #5) &mdash; it is pure and renders null without data. Residual open
 item: whether pi exposes a vim-mode / editor-mode signal for the adapter (#4) to populate; if none,
 the widget simply stays inert.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov open">open</span> <strong>Skills widget data source not yet wired.</strong> Earlier
+notes assumed the adapter would fill <code>context.skillsMetrics</code> from pi's skill invocations. No
+clean pi API for skill-invocation history has been identified, so the adapter (#4) leaves
+<code>skillsMetrics = null</code> and the Skills widget renders empty for now. Revisit if pi exposes a
+skills-usage signal (e.g. via session entries or a dedicated API).</p>
 </div>
 
 </body>
