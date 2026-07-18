@@ -6,8 +6,8 @@ import {
     collectSpeedWindowsSeconds,
     renderStatusLines
 } from './adapter/render-statusline';
-import { DEFAULT_SETTINGS } from './types/Settings';
 import { updateColorMap } from './utils/colors';
+import { loadSettings } from './utils/config';
 
 /**
  * pistatusline — a customizable status line for the pi coding agent.
@@ -16,19 +16,20 @@ import { updateColorMap } from './utils/colors';
  * MIT © 2025 Matthew Breedlove. See NOTICE for attribution.
  *
  * Registers a TUI footer that renders the ported widget set through the pi
- * data adapter. The widget layout, colours, and behaviour come from
- * DEFAULT_SETTINGS for now; on-disk settings, migration, and native
- * configuration land in later steps.
+ * data adapter. The widget layout, colours, and behaviour come from the
+ * user's on-disk settings (loaded via loadSettings); native configuration
+ * lands in a later step.
  */
 export default function pistatusline(pi: ExtensionAPI): void {
-    pi.on('session_start', (_event, ctx) => {
+    pi.on('session_start', async (_event, ctx) => {
         // Non-TUI modes (e.g. headless `-p`) have no footer to drive.
         if (ctx.mode !== 'tui') return;
 
-        // Settings are pinned to the ported defaults until persistence and
-        // migration are implemented. This drives the layout, colour level,
-        // powerline config, minimalist mode, and git cache TTL below.
-        const settings = DEFAULT_SETTINGS;
+        // Load the user's settings from disk, falling back to built-in defaults
+        // on first run or when the file is unreadable (see loadSettings). This
+        // drives the layout, colour level, powerline config, minimalist mode, and
+        // git cache TTL below.
+        const settings = await loadSettings();
 
         // ccstatusline widgets colour their output through chalk, whose global
         // level gates whether any ANSI is emitted and at what depth. The

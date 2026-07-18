@@ -303,6 +303,33 @@ two widgets now read distinct pi values (<code>session_id</code> vs. session nam
 <p>Parity with pi's reference footer (<code>session-cache-footer</code>), which does not guard its render. The render path is pure and unit-tested (<code>render-statusline.test.ts</code>), including a <code>DEFAULT_SETTINGS</code> smoke test. Revisit in #9 if live use shows a widget can throw on real session state.</p>
 </div>
 
+<h2>Settings persistence (#8)</h2>
+
+<div class="decision">
+<p><span class="prov user-decided">user-decided</span> <strong>Settings live at <code>getAgentDir()/pistatusline.json</code>.</strong></p>
+<p>Upstream stores at <code>~/.config/ccstatusline/settings.json</code> (a Claude/XDG path). The pi port instead sits alongside pi's own agent config, using the <code>getAgentDir()</code> helper exported from the package main entry (e.g. <code>~/.pi/agent/pistatusline.json</code>). The path is resolved lazily inside <code>utils/config.ts</code> so importing the module has no filesystem side effect; tests redirect it via <code>initConfigPath(path)</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>A <code>version</code> field is written, but there is no version-migration chain.</strong></p>
+<p>This is a fresh port with no legacy on-disk configs to upgrade, so upstream's <code>migrations.ts</code> + <code>SettingsSchema_v1</code> pre-version path was not ported. <code>saveSettings</code> still stamps <code>version: CURRENT_VERSION</code> (currently 3) so a future breaking change has a discriminator, and <code>loadSettings</code> reads it back, but older shapes are simply validated against the current <code>SettingsSchema</code> &mdash; unknown keys dropped, missing keys defaulted. Anything that fails validation falls back to in-memory defaults without rewriting the file.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Non-destructive recovery and atomic writes are preserved; diagnostics surface via <code>getConfigLoadError()</code>, not <code>console</code>.</strong></p>
+<p>A malformed or unreadable file is never overwritten: <code>loadSettings</code> returns built-in defaults in memory, records a reason string (bad JSON / invalid shape / unreadable), and leaves the file verbatim for the user to repair. The file is written only when it is missing (first run). Writes go through a temp-file + <code>rename</code> so a render read firing mid-save sees the whole old or whole new file, never a torn write; symlinked config files are followed so the link itself survives (upstream idiom, matching pi's <code>git.ts:writePersistentCache</code>). Upstream logged via <code>console.error</code>; the port stays silent (matching the rest of the port &mdash; no <code>console</code> usage) and exposes the reason through <code>getConfigLoadError()</code> for the config UI (#7) to display.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Claude-specific persistence is cut; the widget-type alias upgrade is kept.</strong></p>
+<p>Upstream's <code>saveSettings</code> also calls <code>syncWidgetHooks</code> (writes Claude settings hooks) and it ships a <code>saveInstallationMetadata</code> (Claude install tracking); neither is ported &mdash; <code>saveSettings</code> just writes the file. But <code>loadSettings</code> still runs <code>upgradeLegacyWidgetTypes</code> on the loaded lines: that is a live widget-type alias (<code>git-pr</code>&rarr;<code>git-review</code>) also applied by the widget runtime (<code>getWidget</code>/<code>resolveLegacyWidgetType</code>), <em>not</em> part of the version-migration chain, so applying it on load keeps stored items consistent with the registry.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong><code>session_start</code> became <code>async</code> and loads settings once per session.</strong></p>
+<p>The #6 note predicted "swapping in loaded settings should be the only #8 change to <code>index.ts</code>"; that held &mdash; the handler now <code>await</code>s <code>loadSettings()</code> in place of the pinned <code>DEFAULT_SETTINGS</code> (pi permits async event handlers: <code>ExtensionHandler</code> may return a promise). Settings are read once at session start and captured in the footer closure; live re-load after an in-session config save is deferred to #7g (footer refresh wiring).</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
@@ -321,7 +348,11 @@ skills-usage signal (e.g. via session entries or a dedicated API).</p>
 </div>
 
 <div class="decision">
-<p><span class="prov open">open</span> <strong>Default <code>flexMode</code> for a full-width footer.</strong> <code>DEFAULT_SETTINGS.flexMode</code> is <code>full-minus-40</code>, which reserves 40 columns &mdash; sensible when sharing Claude Code's status bar, but a pi footer owns its full <code>width</code>, so the ported default truncates ~40 cols early. Whether pi's default should be <code>full</code> (or another mode) is a #8 defaults decision; #6 keeps the faithful upstream default. Confirmed via a throwaway mock-footer harness: at <code>width=120</code> the line renders within an 80-col effective budget.</p>
+<p><span class="prov open">open</span> <strong>Default <code>flexMode</code> for a full-width footer.</strong> <code>DEFAULT_SETTINGS.flexMode</code> is <code>full-minus-40</code>, which reserves 40 columns &mdash; sensible when sharing Claude Code's status bar, but a pi footer owns its full <code>width</code>, so the ported default truncates ~40 cols early. Whether pi's default should be <code>full</code> (or another mode) remains open; #8 (persistence) kept the faithful upstream default unchanged, so this is best evaluated at #9 on a real terminal. Confirmed via a throwaway mock-footer harness: at <code>width=120</code> the line renders within an 80-col effective budget.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov open">open</span> <strong>Dead Claude/migration schema vestiges in <code>types/Settings.ts</code>.</strong> With #8 choosing no migration chain and cutting Claude persistence, several schema members are now unreferenced: <code>SettingsSchema_v1</code> (only the migration path used it), <code>InstallationMetadataSchema</code> / <code>InstallationMetadata</code> / <code>ResolvedInstallationMetadata</code> and the <code>installation</code> field, and the <code>updatemessage</code> field (its render was already dropped in #6). They are optional and unread, so <code>DEFAULT_SETTINGS</code> and load/save behaviour are unaffected; kept out of the #8 commit to hold that boundary to persistence, but they should be removed in a focused cleanup.</p>
 </div>
 
 </body>
