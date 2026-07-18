@@ -125,12 +125,88 @@ definitions are derived from ccstatusline and retain its MIT license and copyrig
 states the derivation and links the upstream repo. Port and pi integration &copy; 2026 KorenKrita.</p>
 </div>
 
+<h2>Widget port (render-path selective port)</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Ported by render path, not bulk-copy-then-delete.</strong></p>
+<p>The full closure of each kept widget's <em>render path</em> was traced first, then only the reachable
+files were copied. Result: <strong>69 keeper widgets</strong> (of 83 upstream manifest entries), 13 shared
+helpers, and their supporting utils. The 14 cut widgets, their exports (<code>widgets/index.ts</code>),
+and their manifest entries (<code>utils/widget-manifest.ts</code>) were removed together so the barrel,
+manifest, and dispatch stay consistent. Cut widgets: <code>output-style</code>,
+<code>claude-account-email</code>, <code>session-usage</code>, <code>weekly-usage</code>,
+<code>extra-usage-utilization/-remaining/-used</code>, <code>weekly-sonnet-usage</code>,
+<code>weekly-opus-usage</code>, <code>reset-timer</code>, <code>weekly-reset-timer</code>,
+<code>block-timer</code>, <code>voice-status</code>, <code>remote-control-status</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>JSX editors stripped; pure logic kept.</strong></p>
+<p>11 widget/shared files carried ink/React JSX only inside <code>renderEditor()</code> and editor
+components. Each was converted <code>.tsx&rarr;.ts</code>: ink/react/<code>input-guards</code> imports removed,
+editor component bodies deleted, and every <code>renderEditor</code> stubbed to
+<code>return null</code> (typed <code>React.ReactElement | null</code>, resolved purely via the tsconfig
+<code>types</code> array &mdash; no runtime react import anywhere in <code>src/</code>). All
+<code>render()</code> / <code>handleEditorAction</code> / <code>getCustomKeybinds</code> /
+<code>getEditorDisplay</code> logic is preserved verbatim. Native config UI is a later task (#7).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Three utils reduced to pure shims.</strong></p>
+<p>Kept-widgets needed only pure fragments of otherwise Claude-coupled utils, so those utils were
+ported as minimal shims rather than in full:</p>
+<ul>
+  <li><code>utils/compaction.ts</code> &rarr; only <code>ZERO_COMPACTION_STATS</code> (the render fallback). The
+  jsonl-transcript scanners are dropped; the adapter (#4) fills <code>context.compactionData</code>.</li>
+  <li><code>utils/usage.ts</code> &rarr; only <code>makeUsageProgressBar</code> (a pure bar-drawing function,
+  used by <code>ContextBar</code>). The Claude usage-fetch/window machinery is dropped.</li>
+  <li><code>utils/jsonl-metadata.ts</code> &rarr; only <code>normalizeThinkingEffort</code> +
+  <code>ResolvedThinkingEffort</code> + <code>TranscriptThinkingEffort</code>. The transcript scanner is dropped.</li>
+  <li><code>widgets/shared/usage-display.ts</code> &rarr; trimmed to <code>makeSliderBar</code> (pure), the only
+  export any keeper (<code>ContextBar</code>, <code>context-slider</code>) uses.</li>
+</ul>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Skills widget de-hooked.</strong></p>
+<p>Upstream <code>SkillsWidget</code> declared <code>getHooks()</code> returning Claude
+<code>WidgetHookDef[]</code>. <code>getHooks()</code> is <em>not</em> part of the <code>Widget</code> interface &mdash; it
+is consumed only by the cut Claude hooks system &mdash; so it and the <code>../utils/hooks</code> type import
+were removed entirely. The render path reads <code>context.skillsMetrics</code> (filled by the adapter
+from pi's skill invocations); the description was de-Claude'd. <code>utils/hooks.ts</code> and
+<code>utils/input-guards.ts</code> are therefore not ported.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>ThinkingEffort reads pi's level only.</strong></p>
+<p><code>resolveThinkingEffort</code> now resolves solely from <code>context.data.effort</code> (via the pure
+<code>normalizeThinkingEffort</code>). The upstream Claude fallbacks (transcript scan +
+<code>loadClaudeSettingsSync</code>) are dropped. The adapter (#4) fills <code>context.data.effort</code> from
+<code>pi.getThinkingLevel()</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>ClaudeSessionId and Version retained.</strong></p>
+<p>Both are pure, zero-dependency widgets that only read a <code>context.data</code> field
+(<code>session_id</code> / <code>version</code>) and render null when absent. Kept for maximum visual/feature
+parity; the adapter (#4) maps them to pi's session id and pi's version. <code>ClaudeSessionId</code>
+keeps its upstream type name but is otherwise generic; revisit its display label during adapter work
+if pi's <code>sessionName</code> already covers the need.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Full-path <code>tsc --noEmit</code> is green</strong>
+after widgets + shared + utils + dispatch + <code>renderer.ts</code> (53.8&nbsp;KB, copied unchanged) are in
+place. This is the phase acceptance signal.</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
-<p><span class="prov open">open</span> <strong>VimMode widget.</strong> Unclear whether pi exposes a
-vim-mode / editor-mode signal equivalent to ccstatusline's VimMode widget. To decide during widget
-porting (todo #5): map to a pi source if one exists, otherwise cut.</p>
+<p><span class="prov open">open</span> <strong>VimMode widget data source.</strong> The widget is
+<strong>kept</strong> in the port (todo #5) &mdash; it is pure and renders null without data. Residual open
+item: whether pi exposes a vim-mode / editor-mode signal for the adapter (#4) to populate; if none,
+the widget simply stays inert.</p>
 </div>
 
 </body>
