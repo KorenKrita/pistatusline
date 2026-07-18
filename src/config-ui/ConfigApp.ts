@@ -21,6 +21,7 @@ import type {
     FlashTone,
     ViewId
 } from './types';
+import { ItemsEditorView } from './views/ItemsEditorView';
 import { LineSelectorView } from './views/LineSelectorView';
 import { MainMenuView } from './views/MainMenuView';
 import { PlaceholderView } from './views/PlaceholderView';
@@ -200,6 +201,8 @@ export class ConfigApp implements Component, ConfigHost {
                 return new LineSelectorView(this, 'edit');
             case 'colorLines':
                 return new LineSelectorView(this, 'colors');
+            case 'items':
+                return new ItemsEditorView(this);
             default:
                 return new PlaceholderView(this, VIEW_TITLES[view]);
         }
