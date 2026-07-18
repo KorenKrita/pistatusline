@@ -23,7 +23,7 @@ import {
     calculateMaxWidthsFromPreRendered,
     countPowerlineStartCapSlots,
     preRenderAllWidgets,
-    renderStatusLine
+    renderStatusLineWithInfo
 } from '../utils/renderer';
 import { advanceGlobalSeparatorIndex } from '../utils/separator-index';
 import {
@@ -54,16 +54,30 @@ export function collectSpeedWindowsSeconds(lines: WidgetItem[][]): number[] {
     return [...windows];
 }
 
+/** Result of rendering the full multi-line status line. */
+export interface RenderStatusLinesResult {
+    /** One string per emitted line (each may contain ANSI escapes). */
+    lines: string[];
+    /** True when any emitted line was truncated to fit the render width. */
+    anyTruncated: boolean;
+}
+
 /**
- * Render the full multi-line status line for a pi footer. Returns one string
- * per emitted line (each may contain ANSI escapes); empty lines are omitted.
+ * Render the full multi-line status line, reporting whether any emitted line
+ * was truncated to fit the render width. The config preview surfaces this to
+ * warn the user; the footer path uses the {@link renderStatusLines} shorthand
+ * and ignores the flag.
  */
-export function renderStatusLines(settings: Settings, context: RenderContext): string[] {
+export function renderStatusLinesWithInfo(
+    settings: Settings,
+    context: RenderContext
+): RenderStatusLinesResult {
     const lines = settings.lines;
     const preRenderedLines = preRenderAllWidgets(lines, settings, context);
     const preCalculatedMaxWidths = calculateMaxWidthsFromPreRendered(preRenderedLines, settings);
 
     const output: string[] = [];
+    let anyTruncated = false;
     let globalSeparatorIndex = 0;
     let globalPowerlineThemeIndex = 0;
     let globalPowerlineStartCapIndex = 0;
@@ -83,7 +97,7 @@ export function renderStatusLines(settings: Settings, context: RenderContext): s
             globalPowerlineStartCapIndex
         };
 
-        const line = renderStatusLine(
+        const { line, wasTruncated } = renderStatusLineWithInfo(
             lineItems,
             settings,
             lineContext,
@@ -98,6 +112,9 @@ export function renderStatusLines(settings: Settings, context: RenderContext): s
         }
 
         output.push(line);
+        if (wasTruncated) {
+            anyTruncated = true;
+        }
 
         globalSeparatorIndex = advanceGlobalSeparatorIndex(globalSeparatorIndex, lineItems, preRenderedWidgets);
         if (settings.powerline.enabled) {
@@ -108,5 +125,13 @@ export function renderStatusLines(settings: Settings, context: RenderContext): s
         }
     }
 
-    return output;
+    return { lines: output, anyTruncated };
+}
+
+/**
+ * Render the full multi-line status line for a pi footer. Returns one string
+ * per emitted line (each may contain ANSI escapes); empty lines are omitted.
+ */
+export function renderStatusLines(settings: Settings, context: RenderContext): string[] {
+    return renderStatusLinesWithInfo(settings, context).lines;
 }

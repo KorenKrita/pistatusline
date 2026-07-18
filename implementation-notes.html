@@ -330,6 +330,40 @@ two widgets now read distinct pi values (<code>session_id</code> vs. session nam
 <p>The #6 note predicted "swapping in loaded settings should be the only #8 change to <code>index.ts</code>"; that held &mdash; the handler now <code>await</code>s <code>loadSettings()</code> in place of the pinned <code>DEFAULT_SETTINGS</code> (pi permits async event handlers: <code>ExtensionHandler</code> may return a promise). Settings are read once at session start and captured in the footer closure; live re-load after an in-session config save is deferred to #7g (footer refresh wiring).</p>
 </div>
 
+<h2>Configuration UI (#7)</h2>
+
+<p>pi has no React/Ink; the whole config tool is pi-native. This section covers the #7a scaffold (entry, main menu, navigation shell, live-preview); the per-screen editors (#7b&ndash;g) append their own decisions as they land.</p>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>The modal is one pi <code>Component</code> with an internal view state machine, not a stack of nested modals.</strong></p>
+<p><code>ConfigApp</code> mirrors upstream <code>tui/App.tsx</code>'s <code>screen</code> machine: it owns the working settings, the active <code>ViewId</code>, and per-menu selection memory, and always draws the title + live preview above the active view. Opening the tool is a single <code>ctx.ui.custom&lt;ConfigResult&gt;()</code> call; navigation is a view swap (<code>navigate(view)</code>), and <code>done('saved'|'cancelled')</code> closes it. Views implement a small <code>ConfigView</code> (render/handleInput/invalidate) and drive shared state + navigation through an injected <code>ConfigHost</code>, exactly as upstream threaded props into each screen. This avoids the &ldquo;re-call to re-show&rdquo; promise nesting the overlay docs describe and keeps the preview persistent across screens.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Upstream's <code>List.tsx</code> is ported to a pi <code>Component</code> rather than reusing pi's <code>SelectList</code>.</strong></p>
+<p>pi's <code>SelectList</code> has no separators, disabled rows, sublabels, or the wrapped description panel below the list &mdash; all of which the upstream menus use, and <code>List</code> is reused across every screen. Porting it once (<code>config-ui/components/List.ts</code>, ~170 lines) gives faithful chrome (&#9654; selection prefix, blank-line separators, dim disabled rows, description panel) and one reusable primitive for #7b&ndash;g, matching upstream's architecture. It carries its own unit test (navigation wrap, disabled-skip, back button, select).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Chrome is styled through the pi <code>Theme</code>; only the live preview uses chalk at the working colour level.</strong></p>
+<p>The ported widgets colour their output through chalk's <em>global</em> level, but the config chrome (menus, titles, descriptions) must stay coloured regardless of the user's status-line <code>colorLevel</code> (which may be 0). Since both would share chalk's global level, chrome instead uses <code>theme.fg()/bold()</code> (independent of chalk) and follows the user's pi colour scheme, while <code>renderPreviewPanel</code> syncs <code>chalk.level</code> + rebuilds the captured colour map to the <em>working</em> <code>colorLevel</code> before rendering the status line. The modal replaces the footer while open, so this cannot corrupt a concurrent footer; the command handler restores <code>chalk.level</code> to the runtime level after the modal closes.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>The footer and the config command share one mutable runtime holder, giving live refresh on save without a session restart.</strong></p>
+<p>pi exposes no extension-scoped storage API, and the <code>/pistatusline</code> command (registered once at load) runs with its own session context, separate from the per-session footer. A module-level <code>StatuslineRuntime</code> (<code>config-ui/runtime.ts</code>) holds the live <code>settings</code>, derived <code>speedWindowsSeconds</code>, and a <code>requestFooterRender</code> hook the footer factory installs. The footer reads settings from the holder (not a closure constant); on save the config UI writes to disk then calls <code>runtime.applySettings(next)</code>, which recomputes speed windows, syncs chalk level + colour map, and re-renders the footer. This supersedes the #8 note's deferral of live re-load to &ldquo;#7g&rdquo;: the seam is wired in #7a and the save path exercises it.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>A truncation-reporting render variant (<code>renderStatusLinesWithInfo</code>) was added for the preview.</strong></p>
+<p>Upstream's <code>StatusLinePreview</code> surfaces a &ldquo;some lines are truncated&rdquo; warning tied to <code>flexMode: 'full-minus-40'</code>. The footer driver <code>renderStatusLines</code> returns only <code>string[]</code>, so the shared render loop was refactored into <code>renderStatusLinesWithInfo(settings, context) =&gt; { lines, anyTruncated }</code> (using <code>renderStatusLineWithInfo</code>), with <code>renderStatusLines</code> kept as a thin <code>.lines</code> shorthand so the footer path and its tests are unchanged. The main menu shows the &#9888; warning when the last preview truncated and <code>flexMode</code> is <code>full-minus-40</code> &mdash; which the scaffold smoke test confirmed fires at width 80 (relevant to the <code>flexMode</code> default open question, to be re-evaluated on real hardware in #9).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>&ldquo;Star us on GitHub&rdquo; shows the repo URL via a flash message; no browser launch.</strong></p>
+<p>Upstream opens the repository with <code>openExternalUrl</code> (a util not ported). The menu entry is kept as an MIT-attribution nod to ccstatusline but, rather than shelling out to a platform-specific opener, it flashes <code>github.com/sirmalloc/ccstatusline</code> beside the title. A real opener can be wired later if wanted.</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
