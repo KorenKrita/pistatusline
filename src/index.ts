@@ -1,4 +1,13 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import chalk from 'chalk';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+
+import { buildRenderContext } from './adapter/render-context';
+import {
+    collectSpeedWindowsSeconds,
+    renderStatusLines
+} from './adapter/render-statusline';
+import { DEFAULT_SETTINGS } from './types/Settings';
+import { updateColorMap } from './utils/colors';
 
 /**
  * pistatusline — a customizable status line for the pi coding agent.
@@ -6,13 +15,47 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
  * This is a port of ccstatusline (https://github.com/sirmalloc/ccstatusline),
  * MIT © 2025 Matthew Breedlove. See NOTICE for attribution.
  *
- * Skeleton entry point. The footer wiring (ctx.ui.setFooter) and the ported
- * renderer/widgets are added in later steps. This placeholder intentionally
- * registers nothing so it cannot replace a footer already in use during
- * development.
+ * Registers a TUI footer that renders the ported widget set through the pi
+ * data adapter. The widget layout, colours, and behaviour come from
+ * DEFAULT_SETTINGS for now; on-disk settings, migration, and native
+ * configuration land in later steps.
  */
-export default function pistatusline(_pi: ExtensionAPI): void {
-  // TODO(port): on "session_start" (tui mode only), build a RenderContext from
-  // the pi ctx (model, context usage, session usage, cwd, git) and register
-  // ctx.ui.setFooter(...) using the ported rendering engine + widget manifest.
+export default function pistatusline(pi: ExtensionAPI): void {
+    pi.on('session_start', (_event, ctx) => {
+        // Non-TUI modes (e.g. headless `-p`) have no footer to drive.
+        if (ctx.mode !== 'tui') return;
+
+        // Settings are pinned to the ported defaults until persistence and
+        // migration are implemented. This drives the layout, colour level,
+        // powerline config, minimalist mode, and git cache TTL below.
+        const settings = DEFAULT_SETTINGS;
+
+        // ccstatusline widgets colour their output through chalk, whose global
+        // level gates whether any ANSI is emitted and at what depth. The
+        // upstream CLI/TUI entry points set this at startup; neither was ported,
+        // so the footer sets it here. settings.colorLevel already uses chalk's
+        // 0-3 scale. COLOR_MAP captures the level when built, so rebuild it.
+        chalk.level = settings.colorLevel;
+        updateColorMap();
+
+        // Speed widgets request windowed metrics; scan the (fixed) layout once.
+        const speedWindowsSeconds = collectSpeedWindowsSeconds(settings.lines);
+
+        ctx.ui.setFooter((tui, _theme, footerData) => {
+            const unsubscribe = footerData.onBranchChange(() => tui.requestRender());
+            return {
+                dispose: unsubscribe,
+                invalidate() {},
+                render(width: number): string[] {
+                    const context = buildRenderContext(pi, ctx, {
+                        width,
+                        minimalist: settings.minimalistMode,
+                        gitCacheTtlSeconds: settings.gitCacheTtlSeconds,
+                        speedWindowsSeconds
+                    });
+                    return renderStatusLines(settings, context);
+                }
+            };
+        });
+    });
 }

@@ -281,6 +281,28 @@ that field directly. This also settles the earlier ClaudeSessionId/Session-Name 
 two widgets now read distinct pi values (<code>session_id</code> vs. session name).</p>
 </div>
 
+<h2>Footer registration (#6)</h2>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Settings source is pinned to <code>DEFAULT_SETTINGS</code> until #8.</strong></p>
+<p>Rendering needs a <code>Settings</code> (layout <code>lines</code>, <code>colorLevel</code>, <code>flexMode</code>, <code>powerline</code>, &hellip;). On-disk settings, migration, and pi's default set are #8, and upstream's config loader is a Claude path needing rewrite. So #6 renders the ported, schema-validated <code>DEFAULT_SETTINGS</code> (default line 0 = model &middot; context-length &middot; git-branch &middot; git-changes &mdash; all keepers with pi data sources). Swapping in loaded settings should be the only #8 change to <code>index.ts</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Multi-line render driver lives in <code>adapter/render-statusline.ts</code>.</strong></p>
+<p>Upstream's driver loop lived in the Claude-Code CLI entry (<code>ccstatusline.ts</code>), which was not ported. <code>renderStatusLines(settings, context)</code> replicates it: pre-render every widget once, compute shared column widths, then render each line while carrying <code>lineIndex</code> / <code>globalSeparatorIndex</code> / <code>globalPowerlineThemeIndex</code> / <code>globalPowerlineStartCapIndex</code> across lines. Lines with no visible text are skipped and do <em>not</em> advance the continuity indices (upstream parity). The CLI-only output massaging is dropped: NBSP substitution (a VSCode trimming workaround), the leading reset that fought Claude Code's dim, the invalid-config badge, and the update-message block &mdash; pi renders the returned <code>string[]</code> directly. Two pure continuity helpers upstream keeps in separate files (<code>separator-index.ts</code>, <code>powerline-theme-index.ts</code>) were missing from the earlier port and are added now. <code>collectSpeedWindowsSeconds(lines)</code> scans the layout for speed-widget windows and feeds <code>options.speedWindowsSeconds</code>.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Chalk colour level is set at <code>session_start</code>.</strong></p>
+<p>Widgets colour through <code>chalk</code>, whose <em>global</em> level gates whether any ANSI is emitted and at what depth; upstream set it in its CLI/TUI entry (not ported), so the footer sets <code>chalk.level = settings.colorLevel</code> (the two share the 0&ndash;3 scale) and calls <code>updateColorMap()</code> &mdash; <code>COLOR_MAP</code> captures the level when built, so it must be rebuilt after. Without this the footer renders colourless. The global mutation matches upstream's process-global model; blast radius is low because pi's own footer themes via <code>pi-tui</code>, not chalk. <code>colorLevel = 0</code> ("no colours") correctly suppresses ANSI.</p>
+</div>
+
+<div class="decision">
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>No <code>try/catch</code> around <code>render()</code>.</strong></p>
+<p>Parity with pi's reference footer (<code>session-cache-footer</code>), which does not guard its render. The render path is pure and unit-tested (<code>render-statusline.test.ts</code>), including a <code>DEFAULT_SETTINGS</code> smoke test. Revisit in #9 if live use shows a widget can throw on real session state.</p>
+</div>
+
 <h2>Open questions</h2>
 
 <div class="decision">
@@ -296,6 +318,10 @@ notes assumed the adapter would fill <code>context.skillsMetrics</code> from pi'
 clean pi API for skill-invocation history has been identified, so the adapter (#4) leaves
 <code>skillsMetrics = null</code> and the Skills widget renders empty for now. Revisit if pi exposes a
 skills-usage signal (e.g. via session entries or a dedicated API).</p>
+</div>
+
+<div class="decision">
+<p><span class="prov open">open</span> <strong>Default <code>flexMode</code> for a full-width footer.</strong> <code>DEFAULT_SETTINGS.flexMode</code> is <code>full-minus-40</code>, which reserves 40 columns &mdash; sensible when sharing Claude Code's status bar, but a pi footer owns its full <code>width</code>, so the ported default truncates ~40 cols early. Whether pi's default should be <code>full</code> (or another mode) is a #8 defaults decision; #6 keeps the faithful upstream default. Confirmed via a throwaway mock-footer harness: at <code>width=120</code> the line renders within an 80-col effective budget.</p>
 </div>
 
 </body>
