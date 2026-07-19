@@ -8,8 +8,21 @@ by Matthew Breedlove. It reproduces ccstatusline's visual style — widgets,
 colors, gradients, powerline separators — while sourcing its data from pi's
 native session/model APIs instead of Claude Code.
 
-> **Status: work in progress.** This repository currently contains only the
-> project skeleton. Rendering and configuration are being ported incrementally.
+## Features
+
+- Renders a multi-line status line in pi's TUI footer, replacing the built-in footer.
+- A broad widget set ported from ccstatusline: model, context usage (length /
+  percentage / bar / window), Git and Jujutsu repository status, session cost /
+  clock / name, token counters, memory and speed, and custom text / commands /
+  symbols.
+- pi-native widgets with no ccstatusline equivalent: **Skills** usage (explicit
+  `/skill:` calls plus implicit skill reads) and context-**compaction** telemetry.
+- Interactive configuration UI (run `/pistatusline`): per-line widget editor,
+  widget picker, per-item colors, Powerline setup, terminal width / color-level
+  options, and global overrides — all with a live preview.
+- Powerline separators and gradients, with 16 / 256 / true-color output.
+- Settings persisted to disk via pi-native storage; widget data comes from pi's
+  session and model APIs.
 
 ## Relationship to ccstatusline
 
@@ -27,7 +40,7 @@ Anthropic/Claude-specific data with no pi equivalent are omitted. See
 ## Install (local development)
 
 ```sh
-git clone <this-repo> ~/Code/pistatusline
+git clone https://github.com/KorenKrita/pistatusline.git ~/Code/pistatusline
 cd ~/Code/pistatusline
 bun install            # or: npm install
 ln -s ~/Code/pistatusline ~/.pi/agent/extensions/pistatusline
