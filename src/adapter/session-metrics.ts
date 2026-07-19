@@ -191,56 +191,112 @@ export function buildCompactionData(
 }
 
 /**
- * Reconstruct skill-invocation metrics from the session's entries.
+ * Reconstruct skill-invocation metrics from the session's entries, counting both
+ * explicit and implicit skill use in the order they occur.
  *
- * pi persists an explicit `/skill:name` invocation as a user-message entry whose
- * text is the expanded `<skill name="…" location="…">…</skill>` block (built by
- * pi's `_expandSkillCommand`). pi's `parseSkillBlock` extracts the skill name from
- * that block, so scanning user messages reconstructs the invocation history;
- * because entries are persisted, the counts survive a session resume.
+ * Explicit: an `/skill:name` call is persisted as a user-message entry whose text
+ * is the expanded `<skill name="…" location="…">…</skill>` block (built by pi's
+ * `_expandSkillCommand`); pi's `parseSkillBlock` recovers the name.
  *
- * Only explicit `/skill:` invocations leave such a block. A skill the model uses
- * autonomously (by reading its SKILL.md via the read tool) leaves no block and is
- * not counted here.
+ * Implicit: the model loads a skill by reading its SKILL.md with the read tool,
+ * as the `<available_skills>` system-prompt block instructs. Given `skillPaths`
+ * (skill file path → name, from {@link parseSkillPaths}), a read tool call whose
+ * `path` argument is a known skill file counts as one invocation. This is a
+ * heuristic: repeat reads count repeatedly, and a read that merely inspects a
+ * skill file still counts. With an empty `skillPaths` (e.g. no system prompt
+ * available) only explicit calls are counted.
  */
-export function buildSkillsMetrics(entries: readonly SessionEntry[]): SkillsMetrics {
+export function buildSkillsMetrics(
+    entries: readonly SessionEntry[],
+    skillPaths: ReadonlyMap<string, string> = new Map()
+): SkillsMetrics {
     const uniqueSkills: string[] = [];
     const seen = new Set<string>();
     let totalInvocations = 0;
     let lastSkill: string | null = null;
 
+    const record = (name: string): void => {
+        totalInvocations += 1;
+        lastSkill = name;
+        if (!seen.has(name)) {
+            seen.add(name);
+            uniqueSkills.push(name);
+        }
+    };
+
     for (const entry of entries) {
-        if (entry.type !== 'message' || entry.message.role !== 'user') {
+        if (entry.type !== 'message') {
             continue;
         }
+        const message = entry.message;
 
-        const content = entry.message.content;
-        let text: string;
-        if (typeof content === 'string') {
-            text = content;
-        } else {
-            text = '';
-            for (const part of content) {
-                if (part.type === 'text') {
-                    text += part.text;
+        if (message.role === 'user') {
+            const content = message.content;
+            let text: string;
+            if (typeof content === 'string') {
+                text = content;
+            } else {
+                text = '';
+                for (const part of content) {
+                    if (part.type === 'text') {
+                        text += part.text;
+                    }
                 }
             }
-        }
-
-        const block = parseSkillBlock(text);
-        if (!block) {
+            const block = parseSkillBlock(text);
+            if (block) {
+                record(block.name);
+            }
             continue;
         }
 
-        totalInvocations += 1;
-        lastSkill = block.name;
-        if (!seen.has(block.name)) {
-            seen.add(block.name);
-            uniqueSkills.push(block.name);
+        if (message.role === 'assistant' && skillPaths.size > 0) {
+            for (const part of message.content) {
+                if (part.type === 'toolCall' && part.name === 'read') {
+                    const path = part.arguments['path'];
+                    if (typeof path === 'string') {
+                        const name = skillPaths.get(path);
+                        if (name !== undefined) {
+                            record(name);
+                        }
+                    }
+                }
+            }
         }
     }
 
     return { totalInvocations, uniqueSkills, lastSkill };
+}
+
+/**
+ * Parse the `<available_skills>` block that pi's `formatSkillsForPrompt` writes
+ * into the system prompt, mapping each skill's file path (its `<location>`) to
+ * its name. {@link buildSkillsMetrics} uses this to attribute a read of a skill
+ * file to the skill. Values are XML-unescaped to match the raw paths/names that
+ * appear in tool-call arguments.
+ */
+export function parseSkillPaths(systemPrompt: string): Map<string, string> {
+    const paths = new Map<string, string>();
+    const skillRe = /<skill>\s*<name>([\s\S]*?)<\/name>[\s\S]*?<location>([\s\S]*?)<\/location>\s*<\/skill>/g;
+    let match: RegExpExecArray | null;
+    while ((match = skillRe.exec(systemPrompt)) !== null) {
+        const name = unescapeXml((match[1] ?? '').trim());
+        const location = unescapeXml((match[2] ?? '').trim());
+        if (location.length > 0 && name.length > 0) {
+            paths.set(location, name);
+        }
+    }
+    return paths;
+}
+
+/** Reverse pi's `escapeXml` so parsed skill names/paths match raw tool-call values. */
+function unescapeXml(value: string): string {
+    return value
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, '&');
 }
 
 /**

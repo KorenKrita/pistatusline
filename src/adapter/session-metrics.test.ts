@@ -10,7 +10,8 @@ import {
     buildSpeedMetrics,
     buildTokenMetrics,
     computeSessionDurationMs,
-    formatSessionDuration
+    formatSessionDuration,
+    parseSkillPaths
 } from './session-metrics';
 
 const BASE = Date.parse('2026-01-01T00:00:00.000Z');
@@ -76,6 +77,19 @@ function skillEntryStringContent(name: string): SessionEntry {
         parentId: null,
         timestamp: iso(0),
         message: { role: 'user', content: `<skill name="${name}" location="/s/${name}/SKILL.md">\nb\n</skill>` }
+    } as unknown as SessionEntry;
+}
+
+function assistantReadEntry(offsetMs: number, path: string): SessionEntry {
+    return {
+        type: 'message',
+        id: `ar${nextId++}`,
+        parentId: null,
+        timestamp: iso(offsetMs),
+        message: {
+            role: 'assistant',
+            content: [{ type: 'toolCall', id: `tc${nextId++}`, name: 'read', arguments: { path } }]
+        }
     } as unknown as SessionEntry;
 }
 
@@ -222,7 +236,71 @@ describe('buildSkillsMetrics', () => {
             lastSkill: 'docs'
         });
     });
+
+    test('counts implicit skill use from read tool-calls on skill files', () => {
+        const paths = new Map([['/skills/commit/SKILL.md', 'commit']]);
+        const withReads: SessionEntry[] = [
+            userEntry(0),
+            assistantReadEntry(1_000, '/skills/commit/SKILL.md'),
+            assistantReadEntry(2_000, '/etc/passwd'),
+            assistantReadEntry(3_000, '/skills/commit/SKILL.md')
+        ];
+        expect(buildSkillsMetrics(withReads, paths)).toEqual({
+            totalInvocations: 2,
+            uniqueSkills: ['commit'],
+            lastSkill: 'commit'
+        });
+    });
+
+    test('ignores read tool-calls when no skillPaths are provided', () => {
+        expect(buildSkillsMetrics([assistantReadEntry(0, '/skills/commit/SKILL.md')])).toEqual({
+            totalInvocations: 0,
+            uniqueSkills: [],
+            lastSkill: null
+        });
+    });
+
+    test('interleaves explicit and implicit invocations in order', () => {
+        const paths = new Map([['/skills/review/SKILL.md', 'review']]);
+        const mixed: SessionEntry[] = [
+            skillEntry(0, 'commit'),
+            assistantReadEntry(1_000, '/skills/review/SKILL.md')
+        ];
+        expect(buildSkillsMetrics(mixed, paths)).toEqual({
+            totalInvocations: 2,
+            uniqueSkills: ['commit', 'review'],
+            lastSkill: 'review'
+        });
+    });
 });
+
+describe('parseSkillPaths', () => {
+    test('maps skill file paths to names, unescaping XML', () => {
+        const prompt = [
+            '<available_skills>',
+            '  <skill>',
+            '    <name>commit &amp; push</name>',
+            '    <description>d</description>',
+            '    <location>/skills/commit/SKILL.md</location>',
+            '  </skill>',
+            '  <skill>',
+            '    <name>review</name>',
+            '    <description>d</description>',
+            '    <location>/skills/review/SKILL.md</location>',
+            '  </skill>',
+            '</available_skills>'
+        ].join('\n');
+        const paths = parseSkillPaths(prompt);
+        expect(paths.get('/skills/commit/SKILL.md')).toBe('commit & push');
+        expect(paths.get('/skills/review/SKILL.md')).toBe('review');
+        expect(paths.size).toBe(2);
+    });
+
+    test('returns an empty map when no skills block is present', () => {
+        expect(parseSkillPaths('no skills here').size).toBe(0);
+    });
+});
+
 describe('computeSessionDurationMs', () => {
     test('elapsed since first timestamped entry', () => {
         expect(computeSessionDurationMs(entries, BASE + 50_000)).toBe(50_000);

@@ -7,8 +7,9 @@
  *
  * Anthropic-specific inputs that pi does not provide (weekly/rate-limit usage,
  * block timers) are left null by design — the widgets that consumed them were
- * cut from the port. `skillsMetrics` is populated from explicit `/skill:name`
- * invocations recovered from session entries (see buildSkillsMetrics). Line/theme
+ * cut from the port. `skillsMetrics` is populated from both explicit `/skill:name`
+ * calls and implicit skill use (the model reading a skill's SKILL.md), recovered
+ * from session entries (see buildSkillsMetrics / parseSkillPaths). Line/theme
  * cycling indices (lineIndex, globalSeparatorIndex, ...) are owned by the
  * multi-line render driver (#6), not by this adapter.
  */
@@ -28,7 +29,8 @@ import {
     buildSpeedMetrics,
     buildTokenMetrics,
     computeSessionDurationMs,
-    formatSessionDuration
+    formatSessionDuration,
+    parseSkillPaths
 } from './session-metrics';
 
 export interface BuildRenderContextOptions {
@@ -124,7 +126,7 @@ export function buildRenderContext(
         sessionDuration: durationMs !== null ? formatSessionDuration(durationMs) : null,
         sessionName: ctx.sessionManager.getSessionName() ?? null,
         blockMetrics: null,
-        skillsMetrics: buildSkillsMetrics(entries),
+        skillsMetrics: buildSkillsMetrics(entries, parseSkillPaths(ctx.getSystemPrompt())),
         compactionData: buildCompactionData(entries, options.compactions),
         terminalWidth: options.width ?? null,
         isPreview: options.isPreview ?? false,
