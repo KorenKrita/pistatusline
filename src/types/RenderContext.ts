@@ -30,6 +30,19 @@ export interface CompactionData {
     tokensReclaimed: number;
 }
 
+/**
+ * A single observed compaction, recorded live from the pi `session_compact`
+ * event. Persisted compaction entries carry no trigger or tokens-after, so this
+ * runtime-only record supplies both; compactions seen before the extension
+ * loaded (or from a resumed session) have no record and fall into `unknown`.
+ */
+export interface CompactionRecord {
+    /** Derived from the event `reason`: manual `/compact` vs. auto (threshold/overflow). */
+    trigger: 'auto' | 'manual';
+    /** tokensBefore − estimated tokens-after, mirroring pi's own post-compaction estimate. */
+    reclaimed: number;
+}
+
 export interface RenderContext {
     data?: StatusJSON;
     tokenMetrics?: TokenMetrics | null;

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 
+import type { CompactionRecord } from '../types/RenderContext';
 import {
     aggregateSessionUsage,
     buildCompactionData,
@@ -154,11 +155,39 @@ describe('buildSpeedMetrics', () => {
 });
 
 describe('buildCompactionData', () => {
-    test('counts compactions and splits trigger by fromHook', () => {
+    test('with no live records, counts entries and buckets all as unknown', () => {
         expect(buildCompactionData(entries)).toEqual({
             count: 2,
-            byTrigger: { auto: 1, manual: 1, unknown: 0 },
+            byTrigger: { auto: 0, manual: 0, unknown: 2 },
             tokensReclaimed: 0
+        });
+    });
+
+    test('applies live trigger and reclaimed from the map, keyed by entry id', () => {
+        const auto = compactionEntry(40_000, false);
+        const manual = compactionEntry(41_000, true);
+        const withCompactions: SessionEntry[] = [userEntry(0), auto, manual];
+        const compactions = new Map<string, CompactionRecord>([
+            [auto.id, { trigger: 'auto', reclaimed: 1200 }],
+            [manual.id, { trigger: 'manual', reclaimed: 800 }]
+        ]);
+        expect(buildCompactionData(withCompactions, compactions)).toEqual({
+            count: 2,
+            byTrigger: { auto: 1, manual: 1, unknown: 0 },
+            tokensReclaimed: 2000
+        });
+    });
+
+    test('entries missing from the map fall into unknown and add no reclaimed tokens', () => {
+        const recorded = compactionEntry(40_000, false);
+        const unseen = compactionEntry(41_000, false);
+        const compactions = new Map<string, CompactionRecord>([
+            [recorded.id, { trigger: 'auto', reclaimed: 500 }]
+        ]);
+        expect(buildCompactionData([recorded, unseen], compactions)).toEqual({
+            count: 2,
+            byTrigger: { auto: 1, manual: 0, unknown: 1 },
+            tokensReclaimed: 500
         });
     });
 });

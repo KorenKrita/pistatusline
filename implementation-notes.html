@@ -252,12 +252,29 @@ is computed only for the window sizes that configured speed widgets request (pas
 </div>
 
 <div class="decision">
-<p><span class="prov agent-resolved">agent-resolved</span> <strong>Compaction: count is exact, trigger split is a heuristic.</strong></p>
-<p><code>compactionData.count</code> = number of <code>type:"compaction"</code> entries. pi records no
-auto/manual trigger, so the split is a heuristic: <code>fromHook</code> &rarr; <code>manual</code>
-(extension/hook-driven), else <code>auto</code> (pi-driven). <code>tokensReclaimed</code> = 0 because pi stores
-tokens-<em>before</em> but not tokens-<em>after</em> per compaction. The trigger split and reclaimed
-value are only shown behind opt-in widget toggles.</p>
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Compaction: count from entries; trigger + reclaimed from a live map.</strong></p>
+<p><code>compactionData.count</code> = number of <code>type:"compaction"</code> entries, so it survives a
+resume. A persisted compaction entry stores neither the trigger nor tokens-after, so both come from a
+process-lifetime map (<code>StatuslineRuntime.compactions</code>, keyed by compaction entry id) filled live
+by a <code>pi.on('session_compact')</code> handler:</p>
+<ul>
+  <li><strong>Trigger.</strong> The <code>session_compact</code> event carries
+  <code>reason:"manual"|"threshold"|"overflow"</code>. Map <code>manual</code> &rarr; <code>manual</code>
+  (explicit <code>/compact</code>), <code>threshold</code>/<code>overflow</code> &rarr; <code>auto</code>. (The earlier
+  <code>fromHook</code> heuristic was wrong &mdash; <code>fromHook</code> marks extension-authored compaction
+  <em>content</em>, not a manual <em>trigger</em>.)</li>
+  <li><strong>Reclaimed.</strong> <code>reclaimed = tokensBefore &minus; tokensAfter</code>. pi computes
+  <code>estimatedTokensAfter = estimateMessagesTokens(buildSessionContext().messages)</code> right after
+  compaction but neither persists it nor puts it on the event, and <code>getContextUsage().tokens</code> is
+  <code>null</code> immediately post-compaction. We reproduce pi's <em>exact</em> number in the handler:
+  <code>ctx.sessionManager.buildContextEntries().flatMap(sessionEntryToContextMessages)</code> summed through
+  the exported <code>estimateTokens</code> &mdash; the same call chain pi runs internally &mdash; so the value is
+  pi's own post-compaction estimate (chars/4 based), not an independent approximation.</li>
+</ul>
+<p>Compactions from before the extension loaded, or in a resumed session, have no map entry and fall into
+the <code>unknown</code> bucket with zero reclaimed; the count still includes them. Deliberately map-only, no
+session-file writes (per user). The trigger split and reclaimed value are only shown behind opt-in widget
+toggles.</p>
 </div>
 
 <div class="decision">

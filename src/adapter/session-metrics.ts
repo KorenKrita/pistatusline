@@ -14,7 +14,7 @@
 import { parseSkillBlock } from '@earendil-works/pi-coding-agent';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 
-import type { CompactionData } from '../types/RenderContext';
+import type { CompactionData, CompactionRecord } from '../types/RenderContext';
 import type { SkillsMetrics } from '../types/SkillsMetrics';
 import type { SpeedMetrics } from '../types/SpeedMetrics';
 import type { TokenMetrics } from '../types/TokenMetrics';
@@ -155,35 +155,39 @@ export function buildSpeedMetrics(
 }
 
 /**
- * Count context-compaction events in the session.
+ * Summarize the session's context-compaction events.
  *
- * pi does not record an auto/manual trigger on compaction entries, so the split
- * is a heuristic: extension/hook-generated compactions (`fromHook`) are counted
- * as `manual` and pi-generated ones as `auto`. `tokensReclaimed` is left at 0
- * because pi stores tokens-before but not tokens-after per compaction.
+ * The COUNT comes from persisted `compaction` entries, so it survives a resume.
+ * A persisted entry records neither the trigger nor tokens-after, so the trigger
+ * split and reclaimed total come from `compactions` — the live map the
+ * `session_compact` handler fills, keyed by compaction entry id (see
+ * {@link CompactionRecord} and StatuslineRuntime.compactions). Entries with no
+ * record — compacted before the extension loaded, or in a resumed session — fall
+ * into the `unknown` bucket and contribute no reclaimed tokens.
  */
-export function buildCompactionData(entries: readonly SessionEntry[]): CompactionData {
+export function buildCompactionData(
+    entries: readonly SessionEntry[],
+    compactions: ReadonlyMap<string, CompactionRecord> = new Map()
+): CompactionData {
     let count = 0;
-    let auto = 0;
-    let manual = 0;
+    const byTrigger = { auto: 0, manual: 0, unknown: 0 };
+    let tokensReclaimed = 0;
 
     for (const entry of entries) {
         if (entry.type !== 'compaction') {
             continue;
         }
         count += 1;
-        if (entry.fromHook) {
-            manual += 1;
+        const record = compactions.get(entry.id);
+        if (record) {
+            byTrigger[record.trigger] += 1;
+            tokensReclaimed += record.reclaimed;
         } else {
-            auto += 1;
+            byTrigger.unknown += 1;
         }
     }
 
-    return {
-        count,
-        byTrigger: { auto, manual, unknown: 0 },
-        tokensReclaimed: 0
-    };
+    return { count, byTrigger, tokensReclaimed };
 }
 
 /**

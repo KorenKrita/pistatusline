@@ -1,3 +1,4 @@
+import { estimateTokens, sessionEntryToContextMessages } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
 import { buildRenderContext } from './adapter/render-context';
@@ -20,6 +21,26 @@ import { loadSettingsSync } from './utils/config';
 export default function pistatusline(pi: ExtensionAPI): void {
     const runtime = createRuntime();
     registerConfigCommand(pi, runtime);
+
+    // Record each compaction as it happens so the Compaction widget can show the
+    // auto/manual split and reclaimed tokens. A persisted compaction entry stores
+    // neither: pi computes tokens-after internally (estimateMessagesTokens over the
+    // rebuilt context) but neither persists it nor puts it on the event, and
+    // getContextUsage().tokens is null right after a compaction. So reproduce pi's
+    // own estimate here — sum estimateTokens over the post-compaction context
+    // messages, exactly as pi does — and key it by entry id for buildCompactionData.
+    pi.on('session_compact', (event, ctx) => {
+        const entry = event.compactionEntry;
+        const trigger = event.reason === 'manual' ? 'manual' : 'auto';
+        const tokensAfter = ctx.sessionManager
+            .buildContextEntries()
+            .flatMap(sessionEntryToContextMessages)
+            .reduce((sum, message) => sum + estimateTokens(message), 0);
+        runtime.compactions.set(entry.id, {
+            trigger,
+            reclaimed: Math.max(0, entry.tokensBefore - tokensAfter)
+        });
+    });
 
     pi.on('session_start', (_event, ctx) => {
         // Non-TUI modes (e.g. headless `-p`) have no footer to drive.
@@ -56,7 +77,8 @@ export default function pistatusline(pi: ExtensionAPI): void {
                         width,
                         minimalist: runtime.settings.minimalistMode,
                         gitCacheTtlSeconds: runtime.settings.gitCacheTtlSeconds,
-                        speedWindowsSeconds: runtime.speedWindowsSeconds
+                        speedWindowsSeconds: runtime.speedWindowsSeconds,
+                        compactions: runtime.compactions
                     });
                     return renderStatusLines(runtime.settings, context);
                 }

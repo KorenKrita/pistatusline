@@ -1,6 +1,7 @@
 import chalk from 'chalk';
 
 import { collectSpeedWindowsSeconds } from '../adapter/render-statusline';
+import type { CompactionRecord } from '../types/RenderContext';
 import { DEFAULT_SETTINGS, type Settings } from '../types/Settings';
 import { updateColorMap } from '../utils/colors';
 
@@ -18,6 +19,14 @@ export interface StatuslineRuntime {
     settings: Settings;
     /** Speed-window sizes (seconds) the current layout requests; derived from settings.lines. */
     speedWindowsSeconds: number[];
+    /**
+     * Compactions observed live this process, keyed by compaction entry id.
+     * Populated by the `session_compact` handler; read by buildCompactionData to
+     * supply the trigger split and reclaimed-token totals that persisted entries
+     * cannot. Accumulates across sessions in one process; buildCompactionData only
+     * looks up ids present in the current session, so stale ids never inflate counts.
+     */
+    compactions: Map<string, CompactionRecord>;
     /** Set by the footer factory so the config UI can trigger a live re-render; cleared on dispose. */
     requestFooterRender?: () => void;
     /**
@@ -33,6 +42,7 @@ export function createRuntime(): StatuslineRuntime {
     return {
         settings: DEFAULT_SETTINGS,
         speedWindowsSeconds: [],
+        compactions: new Map(),
         applySettings(next: Settings): void {
             this.settings = next;
             this.speedWindowsSeconds = collectSpeedWindowsSeconds(next.lines);

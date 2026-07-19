@@ -18,7 +18,7 @@ import type {
     ExtensionContext
 } from '@earendil-works/pi-coding-agent';
 
-import type { RenderContext } from '../types/RenderContext';
+import type { CompactionRecord, RenderContext } from '../types/RenderContext';
 import type { StatusJSON } from '../types/StatusJSON';
 
 import {
@@ -46,6 +46,12 @@ export interface BuildRenderContextOptions {
      * `speedMetrics`. Empty/omitted means no windowed widgets are configured.
      */
     speedWindowsSeconds?: readonly number[];
+    /**
+     * Compactions observed live this process, keyed by compaction entry id
+     * (StatuslineRuntime.compactions). Supplies the trigger split and reclaimed
+     * tokens that persisted compaction entries lack. Omitted in tests/preview.
+     */
+    compactions?: ReadonlyMap<string, CompactionRecord>;
     /** Injectable clock for deterministic tests. Defaults to Date.now(). */
     now?: number;
 }
@@ -119,7 +125,7 @@ export function buildRenderContext(
         sessionName: ctx.sessionManager.getSessionName() ?? null,
         blockMetrics: null,
         skillsMetrics: buildSkillsMetrics(entries),
-        compactionData: buildCompactionData(entries),
+        compactionData: buildCompactionData(entries, options.compactions),
         terminalWidth: options.width ?? null,
         isPreview: options.isPreview ?? false,
         minimalist: options.minimalist ?? false,
