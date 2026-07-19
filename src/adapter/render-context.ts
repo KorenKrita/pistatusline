@@ -7,9 +7,10 @@
  *
  * Anthropic-specific inputs that pi does not provide (weekly/rate-limit usage,
  * block timers) are left null by design — the widgets that consumed them were
- * cut from the port. `skillsMetrics` is left null pending a pi skills-tracking
- * source. Line/theme cycling indices (lineIndex, globalSeparatorIndex, ...) are
- * owned by the multi-line render driver (#6), not by this adapter.
+ * cut from the port. `skillsMetrics` is populated from explicit `/skill:name`
+ * invocations recovered from session entries (see buildSkillsMetrics). Line/theme
+ * cycling indices (lineIndex, globalSeparatorIndex, ...) are owned by the
+ * multi-line render driver (#6), not by this adapter.
  */
 import { VERSION } from '@earendil-works/pi-coding-agent';
 import type {
@@ -23,6 +24,7 @@ import type { StatusJSON } from '../types/StatusJSON';
 import {
     aggregateSessionUsage,
     buildCompactionData,
+    buildSkillsMetrics,
     buildSpeedMetrics,
     buildTokenMetrics,
     computeSessionDurationMs,
@@ -116,7 +118,7 @@ export function buildRenderContext(
         sessionDuration: durationMs !== null ? formatSessionDuration(durationMs) : null,
         sessionName: ctx.sessionManager.getSessionName() ?? null,
         blockMetrics: null,
-        skillsMetrics: null,
+        skillsMetrics: buildSkillsMetrics(entries),
         compactionData: buildCompactionData(entries),
         terminalWidth: options.width ?? null,
         isPreview: options.isPreview ?? false,

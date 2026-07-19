@@ -11,9 +11,11 @@
  * read pi's own assistant-message usage (input/output/cacheRead/cacheWrite/cost)
  * and compaction entries instead.
  */
+import { parseSkillBlock } from '@earendil-works/pi-coding-agent';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 
 import type { CompactionData } from '../types/RenderContext';
+import type { SkillsMetrics } from '../types/SkillsMetrics';
 import type { SpeedMetrics } from '../types/SpeedMetrics';
 import type { TokenMetrics } from '../types/TokenMetrics';
 
@@ -182,6 +184,59 @@ export function buildCompactionData(entries: readonly SessionEntry[]): Compactio
         byTrigger: { auto, manual, unknown: 0 },
         tokensReclaimed: 0
     };
+}
+
+/**
+ * Reconstruct skill-invocation metrics from the session's entries.
+ *
+ * pi persists an explicit `/skill:name` invocation as a user-message entry whose
+ * text is the expanded `<skill name="…" location="…">…</skill>` block (built by
+ * pi's `_expandSkillCommand`). pi's `parseSkillBlock` extracts the skill name from
+ * that block, so scanning user messages reconstructs the invocation history;
+ * because entries are persisted, the counts survive a session resume.
+ *
+ * Only explicit `/skill:` invocations leave such a block. A skill the model uses
+ * autonomously (by reading its SKILL.md via the read tool) leaves no block and is
+ * not counted here.
+ */
+export function buildSkillsMetrics(entries: readonly SessionEntry[]): SkillsMetrics {
+    const uniqueSkills: string[] = [];
+    const seen = new Set<string>();
+    let totalInvocations = 0;
+    let lastSkill: string | null = null;
+
+    for (const entry of entries) {
+        if (entry.type !== 'message' || entry.message.role !== 'user') {
+            continue;
+        }
+
+        const content = entry.message.content;
+        let text: string;
+        if (typeof content === 'string') {
+            text = content;
+        } else {
+            text = '';
+            for (const part of content) {
+                if (part.type === 'text') {
+                    text += part.text;
+                }
+            }
+        }
+
+        const block = parseSkillBlock(text);
+        if (!block) {
+            continue;
+        }
+
+        totalInvocations += 1;
+        lastSkill = block.name;
+        if (!seen.has(block.name)) {
+            seen.add(block.name);
+            uniqueSkills.push(block.name);
+        }
+    }
+
+    return { totalInvocations, uniqueSkills, lastSkill };
 }
 
 /**

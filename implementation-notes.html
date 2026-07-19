@@ -441,11 +441,7 @@ the widget simply stays inert.</p>
 </div>
 
 <div class="decision">
-<p><span class="prov open">open</span> <strong>Skills widget data source not yet wired.</strong> Earlier
-notes assumed the adapter would fill <code>context.skillsMetrics</code> from pi's skill invocations. No
-clean pi API for skill-invocation history has been identified, so the adapter (#4) leaves
-<code>skillsMetrics = null</code> and the Skills widget renders empty for now. Revisit if pi exposes a
-skills-usage signal (e.g. via session entries or a dedicated API).</p>
+<p><span class="prov agent-resolved">agent-resolved</span> <strong>Skills widget wired from explicit <code>/skill:</code> invocations.</strong> pi persists an explicit <code>/skill:name</code> call as a user-message entry whose text is the expanded <code>&lt;skill name="&hellip;" location="&hellip;"&gt;&hellip;&lt;/skill&gt;</code> block (built by pi's <code>_expandSkillCommand</code>), and pi exports <code>parseSkillBlock</code> to extract the name. The adapter (#4) therefore fills <code>context.skillsMetrics</code> via <code>buildSkillsMetrics</code>, which scans user-message entries and reconstructs <code>{totalInvocations, uniqueSkills, lastSkill}</code>; because entries are persisted, the counts survive a session resume. <strong>Known limit:</strong> a skill the model uses <em>autonomously</em> (by reading its <code>SKILL.md</code> via the read tool, per the <code>&lt;available_skills&gt;</code> system-prompt instruction) leaves no <code>&lt;skill&gt;</code> block and is not counted. Lighting that up would mean parsing <code>ctx.getSystemPrompt()</code> for skill file paths and matching <code>read</code> tool-call paths in session entries &mdash; a heuristic left as a follow-up.</p>
 </div>
 
 <div class="decision">

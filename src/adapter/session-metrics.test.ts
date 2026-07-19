@@ -5,6 +5,7 @@ import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 import {
     aggregateSessionUsage,
     buildCompactionData,
+    buildSkillsMetrics,
     buildSpeedMetrics,
     buildTokenMetrics,
     computeSessionDurationMs,
@@ -53,6 +54,27 @@ function compactionEntry(offsetMs: number, fromHook: boolean): SessionEntry {
         firstKeptEntryId: 'x',
         tokensBefore: 1000,
         fromHook
+    } as unknown as SessionEntry;
+}
+
+function skillEntry(offsetMs: number, name: string): SessionEntry {
+    const block = `<skill name="${name}" location="/skills/${name}/SKILL.md">\nbody text\n</skill>`;
+    return {
+        type: 'message',
+        id: `s${nextId++}`,
+        parentId: null,
+        timestamp: iso(offsetMs),
+        message: { role: 'user', content: [{ type: 'text', text: block }] }
+    } as unknown as SessionEntry;
+}
+
+function skillEntryStringContent(name: string): SessionEntry {
+    return {
+        type: 'message',
+        id: `ss${nextId++}`,
+        parentId: null,
+        timestamp: iso(0),
+        message: { role: 'user', content: `<skill name="${name}" location="/s/${name}/SKILL.md">\nb\n</skill>` }
     } as unknown as SessionEntry;
 }
 
@@ -141,6 +163,37 @@ describe('buildCompactionData', () => {
     });
 });
 
+describe('buildSkillsMetrics', () => {
+    test('no skill invocations yields empty metrics', () => {
+        expect(buildSkillsMetrics(entries)).toEqual({
+            totalInvocations: 0,
+            uniqueSkills: [],
+            lastSkill: null
+        });
+    });
+
+    test('counts invocations, dedupes unique first-seen, tracks last', () => {
+        const withSkills: SessionEntry[] = [
+            userEntry(0),
+            skillEntry(1_000, 'commit'),
+            skillEntry(2_000, 'review-pr'),
+            skillEntry(3_000, 'commit')
+        ];
+        expect(buildSkillsMetrics(withSkills)).toEqual({
+            totalInvocations: 3,
+            uniqueSkills: ['commit', 'review-pr'],
+            lastSkill: 'commit'
+        });
+    });
+
+    test('parses a skill block delivered as string content', () => {
+        expect(buildSkillsMetrics([skillEntryStringContent('docs')])).toEqual({
+            totalInvocations: 1,
+            uniqueSkills: ['docs'],
+            lastSkill: 'docs'
+        });
+    });
+});
 describe('computeSessionDurationMs', () => {
     test('elapsed since first timestamped entry', () => {
         expect(computeSessionDurationMs(entries, BASE + 50_000)).toBe(50_000);
