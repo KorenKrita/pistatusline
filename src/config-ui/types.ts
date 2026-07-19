@@ -17,9 +17,7 @@ export type ViewId =
     | 'terminalConfig'
     | 'terminalWidth'
     | 'globalOverrides'
-    | 'powerline'
-    | 'powerlineSeparators'
-    | 'powerlineTheme';
+    | 'powerline';
 
 /** Tone for the transient flash message shown beside the title. */
 export type FlashTone = 'success' | 'error' | 'warning';

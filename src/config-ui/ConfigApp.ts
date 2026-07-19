@@ -26,6 +26,7 @@ import { ItemsEditorView } from './views/ItemsEditorView';
 import { LineSelectorView } from './views/LineSelectorView';
 import { MainMenuView } from './views/MainMenuView';
 import { PlaceholderView } from './views/PlaceholderView';
+import { PowerlineSetupView } from './views/PowerlineSetupView';
 
 /** How the modal closed. */
 export type ConfigResult = 'saved' | 'cancelled';
@@ -55,9 +56,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
     terminalConfig: 'Terminal Options',
     terminalWidth: 'Terminal Width',
     globalOverrides: 'Global Overrides',
-    powerline: 'Powerline Setup',
-    powerlineSeparators: 'Powerline Separators',
-    powerlineTheme: 'Powerline Theme'
+    powerline: 'Powerline Setup'
 };
 
 /**
@@ -206,6 +205,8 @@ export class ConfigApp implements Component, ConfigHost {
                 return new ItemsEditorView(this);
             case 'colors':
                 return new ColorMenuView(this);
+            case 'powerline':
+                return new PowerlineSetupView(this);
             default:
                 return new PlaceholderView(this, VIEW_TITLES[view]);
         }
