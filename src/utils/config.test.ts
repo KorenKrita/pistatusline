@@ -30,6 +30,12 @@ afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+describe('DEFAULT_SETTINGS', () => {
+    test('defaults flexMode to full: a pi footer owns its whole width', () => {
+        expect(DEFAULT_SETTINGS.flexMode).toBe('full');
+    });
+});
+
 describe('loadSettingsSync', () => {
     test('first run: seeds the file with defaults and reports no error', () => {
         expect(fs.existsSync(configPath)).toBe(false);
