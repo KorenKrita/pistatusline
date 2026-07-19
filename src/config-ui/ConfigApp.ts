@@ -22,6 +22,7 @@ import type {
     ViewId
 } from './types';
 import { ColorMenuView } from './views/ColorMenuView';
+import { GlobalOverridesView } from './views/GlobalOverridesView';
 import { ItemsEditorView } from './views/ItemsEditorView';
 import { LineSelectorView } from './views/LineSelectorView';
 import { MainMenuView } from './views/MainMenuView';
@@ -213,6 +214,8 @@ export class ConfigApp implements Component, ConfigHost {
                 return new TerminalOptionsView(this);
             case 'terminalWidth':
                 return new TerminalWidthView(this);
+            case 'globalOverrides':
+                return new GlobalOverridesView(this);
             default:
                 return new PlaceholderView(this, VIEW_TITLES[view]);
         }
