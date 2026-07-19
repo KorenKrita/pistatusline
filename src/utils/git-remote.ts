@@ -27,7 +27,7 @@ export interface ForkStatus {
  * Examples:
  * - git@github.com:owner/repo.git
  * - https://github.com/owner/repo.git
- * - git@github.service.anz:owner/repo.git
+ * - git@github.example.com:owner/repo.git
  * - ssh://git@github.com/owner/repo.git
  * - git://github.com/owner/repo
  */
