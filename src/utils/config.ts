@@ -11,7 +11,6 @@ import {
 import { upgradeLegacyWidgetTypes } from './widgets';
 
 // Use fs.promises directly (always available in modern Node.js)
-const readFile = fs.promises.readFile;
 const writeFile = fs.promises.writeFile;
 const mkdir = fs.promises.mkdir;
 const rename = fs.promises.rename;
@@ -136,10 +135,14 @@ function inMemoryDefaults(): Settings {
     return SettingsSchema.parse({});
 }
 
-async function writeDefaultSettings(paths: SettingsPaths): Promise<Settings> {
+function seedDefaultSettingsSync(paths: SettingsPaths): Settings {
     const defaults = inMemoryDefaults();
     try {
-        await writeSettingsJson(defaults, paths);
+        fs.mkdirSync(paths.configDir, { recursive: true });
+        // First-run seed only: the file does not exist yet, so a direct write has
+        // no concurrent reader of a prior version to tear. Rewrites from the config
+        // UI go through the atomic writeSettingsJson (temp file + rename).
+        fs.writeFileSync(paths.settingsPath, JSON.stringify(defaults, null, 2), 'utf-8');
     } catch {
         // Best-effort: if the initial file cannot be persisted (e.g. a read-only
         // directory), surface it via getConfigLoadError and keep running on the
@@ -151,13 +154,19 @@ async function writeDefaultSettings(paths: SettingsPaths): Promise<Settings> {
 }
 
 /**
- * Load pistatusline settings from disk.
+ * Load pistatusline settings from disk, synchronously.
  *
- * Recovery contract: if the file cannot be read or fails validation, loadSettings
- * NEVER overwrites it — it returns built-in defaults in memory, records the reason
- * (see getConfigLoadError), and leaves the file untouched for the user to fix. The
- * file is written only when it is missing (first run). All writes go through
- * writeSettingsJson, which is atomic (temp file + rename).
+ * Synchronous by contract: the footer is registered inside pi's synchronous
+ * `session_start` emit window (see src/index.ts), where the built-in footer is
+ * still the last UI child. Awaiting a file read there would defer setFooter past
+ * that window and mis-anchor the footer into the scroll area. A local config read
+ * is cheap, so a blocking read is the right trade.
+ *
+ * Recovery contract: if the file cannot be read or fails validation, this NEVER
+ * overwrites it — it returns built-in defaults in memory, records the reason (see
+ * getConfigLoadError), and leaves the file untouched for the user to fix. The file
+ * is written only when it is missing (first run), via a direct synchronous seed;
+ * rewrites from the config UI go through the atomic writeSettingsJson.
  *
  * No config-version migration is performed: this is a fresh port with no legacy
  * on-disk history. A version field is still written (see saveSettings) and read
@@ -166,20 +175,18 @@ async function writeDefaultSettings(paths: SettingsPaths): Promise<Settings> {
  * falls back to defaults without touching the file. Legacy widget-type aliases are
  * still normalised (see upgradeLegacyWidgetTypes), matching the widget runtime.
  */
-export async function loadSettings(): Promise<Settings> {
+export function loadSettingsSync(): Settings {
     lastLoadError = null;
     const paths = getSettingsPaths();
 
     try {
         // First run: no file yet, so seed it with the defaults.
         if (!fs.existsSync(paths.settingsPath))
-            return await writeDefaultSettings(paths);
+            return seedDefaultSettingsSync(paths);
 
-        const content = await readFile(paths.settingsPath, 'utf-8');
         let rawData: unknown;
-
         try {
-            rawData = JSON.parse(content);
+            rawData = JSON.parse(fs.readFileSync(paths.settingsPath, 'utf-8'));
         } catch {
             lastLoadError = 'pistatusline.json is not valid JSON';
             return inMemoryDefaults();

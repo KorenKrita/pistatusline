@@ -4,7 +4,7 @@ import { buildRenderContext } from './adapter/render-context';
 import { renderStatusLines } from './adapter/render-statusline';
 import { registerConfigCommand } from './config-ui/register';
 import { createRuntime } from './config-ui/runtime';
-import { loadSettings } from './utils/config';
+import { loadSettingsSync } from './utils/config';
 
 /**
  * pistatusline — a customizable status line for the pi coding agent.
@@ -21,15 +21,25 @@ export default function pistatusline(pi: ExtensionAPI): void {
     const runtime = createRuntime();
     registerConfigCommand(pi, runtime);
 
-    pi.on('session_start', async (_event, ctx) => {
+    pi.on('session_start', (_event, ctx) => {
         // Non-TUI modes (e.g. headless `-p`) have no footer to drive.
         if (ctx.mode !== 'tui') return;
 
-        // Load the user's settings from disk, falling back to built-in defaults
-        // on first run or when the file is unreadable (see loadSettings).
-        // applySettings syncs chalk's global colour level + captured colour map
-        // and the windowed-speed sizes the layout requests.
-        runtime.applySettings(await loadSettings());
+        // Load settings and register the footer SYNCHRONOUSLY — do not await here.
+        //
+        // pi assembles its interactive container tree during startup and adds its
+        // built-in footer as one of the last children right before it emits
+        // session_start. ctx.ui.setFooter works by removeChild(builtin) +
+        // addChild(custom), and the TUI renders children top-to-bottom, so our
+        // footer only lands at the bottom while the built-in footer is still the
+        // last child — i.e. within this synchronous emit window. Any await (or
+        // setTimeout) defers the call past that window, after which our footer is
+        // appended into the scroll area above the editor instead of replacing the
+        // bottom footer. loadSettingsSync keeps the first render correct (no
+        // default→real flicker) while staying synchronous. (Verified against pi
+        // 0.80.10; matches the approach of @narumitw/pi-statusline. See
+        // implementation-notes.html.)
+        runtime.applySettings(loadSettingsSync());
 
         ctx.ui.setFooter((tui, _theme, footerData) => {
             // Let the config UI trigger a live footer re-render after saving.

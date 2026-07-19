@@ -12,7 +12,7 @@ import {
 import {
     getConfigLoadError,
     initConfigPath,
-    loadSettings,
+    loadSettingsSync,
     saveSettings
 } from './config';
 
@@ -30,11 +30,11 @@ afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-describe('loadSettings', () => {
-    test('first run: seeds the file with defaults and reports no error', async () => {
+describe('loadSettingsSync', () => {
+    test('first run: seeds the file with defaults and reports no error', () => {
         expect(fs.existsSync(configPath)).toBe(false);
 
-        const settings = await loadSettings();
+        const settings = loadSettingsSync();
 
         expect(settings).toEqual(DEFAULT_SETTINGS);
         expect(getConfigLoadError()).toBeNull();
@@ -44,11 +44,11 @@ describe('loadSettings', () => {
         expect(onDisk.version).toBe(CURRENT_VERSION);
     });
 
-    test('malformed JSON: returns defaults, records the reason, leaves the file untouched', async () => {
+    test('malformed JSON: returns defaults, records the reason, leaves the file untouched', () => {
         const garbage = '{ this is not valid json ]';
         fs.writeFileSync(configPath, garbage, 'utf-8');
 
-        const settings = await loadSettings();
+        const settings = loadSettingsSync();
 
         expect(settings).toEqual(DEFAULT_SETTINGS);
         expect(getConfigLoadError()).toBe('pistatusline.json is not valid JSON');
@@ -56,11 +56,11 @@ describe('loadSettings', () => {
         expect(fs.readFileSync(configPath, 'utf-8')).toBe(garbage);
     });
 
-    test('valid JSON of the wrong shape: returns defaults, records the reason, leaves the file untouched', async () => {
+    test('valid JSON of the wrong shape: returns defaults, records the reason, leaves the file untouched', () => {
         const wrongShape = JSON.stringify({ colorLevel: 'not-a-number', lines: 'nope' }, null, 2);
         fs.writeFileSync(configPath, wrongShape, 'utf-8');
 
-        const settings = await loadSettings();
+        const settings = loadSettingsSync();
 
         expect(settings).toEqual(DEFAULT_SETTINGS);
         expect(getConfigLoadError()).toBe('pistatusline.json is not in a valid format');
@@ -68,7 +68,7 @@ describe('loadSettings', () => {
     });
 });
 
-describe('saveSettings + loadSettings round-trip', () => {
+describe('saveSettings + loadSettingsSync round-trip', () => {
     test('persists a modified settings object and stamps the current version', async () => {
         const modified: Settings = {
             ...DEFAULT_SETTINGS,
@@ -84,7 +84,7 @@ describe('saveSettings + loadSettings round-trip', () => {
 
         await saveSettings(modified);
 
-        const loaded = await loadSettings();
+        const loaded = loadSettingsSync();
 
         expect(getConfigLoadError()).toBeNull();
         expect(loaded.colorLevel).toBe(3);
