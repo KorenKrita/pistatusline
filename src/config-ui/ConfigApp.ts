@@ -27,6 +27,8 @@ import { LineSelectorView } from './views/LineSelectorView';
 import { MainMenuView } from './views/MainMenuView';
 import { PlaceholderView } from './views/PlaceholderView';
 import { PowerlineSetupView } from './views/PowerlineSetupView';
+import { TerminalOptionsView } from './views/TerminalOptionsView';
+import { TerminalWidthView } from './views/TerminalWidthView';
 
 /** How the modal closed. */
 export type ConfigResult = 'saved' | 'cancelled';
@@ -207,6 +209,10 @@ export class ConfigApp implements Component, ConfigHost {
                 return new ColorMenuView(this);
             case 'powerline':
                 return new PowerlineSetupView(this);
+            case 'terminalConfig':
+                return new TerminalOptionsView(this);
+            case 'terminalWidth':
+                return new TerminalWidthView(this);
             default:
                 return new PlaceholderView(this, VIEW_TITLES[view]);
         }
